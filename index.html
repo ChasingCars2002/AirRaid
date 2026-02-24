@@ -223,8 +223,8 @@ const player = {
   x: 0, y: 0,
   vx: 0, vy: 0,
   width: 28, height: 36,
-  vitality: 100,
-  maxVitality: 100,
+  vitality: 150,
+  maxVitality: 150,
   vitalityRegenDelay: 0,   // seconds since last hit before regen starts
   vitalityRegenTimer: 0,
   weapon: "spread",         // spread | rapid | laser
@@ -290,8 +290,8 @@ function updatePlayer(dt) {
 
   // Vitality regen
   player.vitalityRegenTimer += dt;
-  if (player.vitalityRegenTimer > 2.0 && player.vitality < player.maxVitality) {
-    player.vitality = Math.min(player.maxVitality, player.vitality + 8 * dt);
+  if (player.vitalityRegenTimer > 1.2 && player.vitality < player.maxVitality) {
+    player.vitality = Math.min(player.maxVitality, player.vitality + 14 * dt);
   }
 
   // Invincibility
@@ -301,23 +301,23 @@ function updatePlayer(dt) {
 function firePlayerWeapon() {
   switch (player.weapon) {
     case "spread": {
-      player.weaponTimer = 0.18;
+      player.weaponTimer = 0.16;
       const angles = [-0.18, -0.06, 0, 0.06, 0.18];
       for (const a of angles) {
-        const speed = 620;
-        playerBulletPool.spawn(player.x, player.y - player.height * 0.5, Math.sin(a) * speed, -Math.cos(a) * speed, 8, "spread");
+        const speed = 640;
+        playerBulletPool.spawn(player.x, player.y - player.height * 0.5, Math.sin(a) * speed, -Math.cos(a) * speed, 12, "spread");
       }
       break;
     }
     case "rapid": {
-      player.weaponTimer = 0.065;
+      player.weaponTimer = 0.055;
       const offX = rand(-4, 4);
-      playerBulletPool.spawn(player.x + offX, player.y - player.height * 0.5, 0, -780, 12, "rapid");
+      playerBulletPool.spawn(player.x + offX, player.y - player.height * 0.5, 0, -800, 16, "rapid");
       break;
     }
     case "laser": {
-      player.weaponTimer = 0.28;
-      playerBulletPool.spawn(player.x, player.y - player.height * 0.5, 0, -500, 30, "laser");
+      player.weaponTimer = 0.24;
+      playerBulletPool.spawn(player.x, player.y - player.height * 0.5, 0, -520, 40, "laser");
       break;
     }
   }
@@ -455,10 +455,10 @@ function drawEnemyBullets() {
 
 // ─── Enemies ─────────────────────────────────────────────────
 const ENEMY_TYPES = {
-  scout:   { hp: 12, speed: 120, score: 100,  w: 20, h: 22, color: "#cc4444", fireRate: 1.8, carrier: false },
-  fighter: { hp: 28, speed: 90,  score: 250,  w: 24, h: 28, color: "#dd8833", fireRate: 1.2, carrier: false },
-  bomber:  { hp: 60, speed: 55,  score: 500,  w: 30, h: 34, color: "#666688", fireRate: 2.5, carrier: false },
-  carrier: { hp: 45, speed: 70,  score: 400,  w: 26, h: 30, color: "#44aa66", fireRate: 1.5, carrier: true },
+  scout:   { hp: 8,  speed: 100, score: 100,  w: 20, h: 22, color: "#cc4444", fireRate: 2.6, carrier: false },
+  fighter: { hp: 20, speed: 75,  score: 250,  w: 24, h: 28, color: "#dd8833", fireRate: 1.8, carrier: false },
+  bomber:  { hp: 45, speed: 45,  score: 500,  w: 30, h: 34, color: "#666688", fireRate: 3.2, carrier: false },
+  carrier: { hp: 30, speed: 60,  score: 400,  w: 26, h: 30, color: "#44aa66", fireRate: 2.0, carrier: true },
 };
 
 const enemyPool = new Pool(
@@ -504,7 +504,7 @@ function fireEnemyBullet(e) {
   const dx = player.x - e.x;
   const dy = player.y - e.y;
   const dist = Math.sqrt(dx*dx + dy*dy) || 1;
-  const speed = 180 * director.bulletSpeedMult;
+  const speed = 140 * director.bulletSpeedMult;
   if (e.type === "bomber") {
     // Bomber fires a 3-way spread
     for (let a = -0.3; a <= 0.3; a += 0.3) {
@@ -601,7 +601,7 @@ function updatePowerups(dt) {
 
 function pickupPowerup(p) {
   if (p.type === "heal") {
-    player.vitality = Math.min(player.maxVitality, player.vitality + 30);
+    player.vitality = Math.min(player.maxVitality, player.vitality + 45);
   } else {
     player.weapon = p.type;
     player.weaponDuration = 12; // seconds
@@ -641,45 +641,64 @@ function drawPowerups() {
   }
 }
 
-// ─── Director (Difficulty Scaling) ───────────────────────────
+// ─── Director (Difficulty Scaling — 40-second tiers) ─────────
 const director = {
   spawnTimer: 0,
-  spawnInterval: 1.8,
+  spawnInterval: 2.8,       // starts very relaxed
   enemyHpMult: 1,
   enemySpeedMult: 1,
   enemyFireRateMult: 1,
   bulletSpeedMult: 1,
   wave: 0,
   carrierCounter: 0,
+  elapsed: 0,               // total seconds since game start
+  tier: 0,                  // current difficulty tier (increments every 40s)
+  graceTimer: 3.0,          // seconds before first enemies spawn
 };
 
 function resetDirector() {
   director.spawnTimer = 0;
-  director.spawnInterval = 1.8;
+  director.spawnInterval = 2.8;
   director.enemyHpMult = 1;
   director.enemySpeedMult = 1;
   director.enemyFireRateMult = 1;
   director.bulletSpeedMult = 1;
   director.wave = 0;
   director.carrierCounter = 0;
+  director.elapsed = 0;
+  director.tier = 0;
+  director.graceTimer = 3.0;
 }
 
 function updateDirector(dt) {
-  // Scale difficulty based on distance and score
-  const progress = distance / 10000; // Ramps over 10k pixels
-  const scoreProgress = score / 5000;
-  const diff = Math.min(progress + scoreProgress * 0.3, 8); // Cap at 8x
+  director.elapsed += dt;
 
-  director.enemyHpMult = 1 + diff * 0.35;
-  director.enemySpeedMult = 1 + diff * 0.2;
-  director.enemyFireRateMult = 1 + diff * 0.25;
-  director.bulletSpeedMult = 1 + diff * 0.3;
-  director.spawnInterval = Math.max(0.25, 1.8 - diff * 0.18);
+  // Grace period — no enemies for the first few seconds
+  if (director.graceTimer > 0) {
+    director.graceTimer -= dt;
+    return;
+  }
+
+  // Tier advances every 40 seconds, capped at tier 12
+  const newTier = Math.min(Math.floor(director.elapsed / 40), 12);
+  director.tier = newTier;
+  const t = director.tier;
+
+  // Smooth ramp within the current tier
+  const tierFrac = (director.elapsed % 40) / 40;  // 0..1 within tier
+  const diff = t + tierFrac * 0.5;                 // gradual even within a tier
+
+  // Scale everything from gentle to intense
+  director.enemyHpMult     = 1 + diff * 0.25;       // tier 0: 1x → tier 12: ~4x
+  director.enemySpeedMult  = 1 + diff * 0.12;       // tier 0: 1x → tier 12: ~2.5x
+  director.enemyFireRateMult = 1 + diff * 0.15;     // enemies fire faster
+  director.bulletSpeedMult = 1 + diff * 0.18;       // bullets get faster
+  director.spawnInterval   = Math.max(0.35, 2.8 - diff * 0.19); // 2.8s → ~0.5s
 
   // Spawn enemies
   director.spawnTimer -= dt;
   if (director.spawnTimer <= 0) {
-    director.spawnTimer = director.spawnInterval * rand(0.7, 1.3);
+    director.spawnTimer = director.spawnInterval * rand(0.75, 1.25);
     spawnWave();
   }
 }
@@ -688,19 +707,30 @@ function spawnWave() {
   director.wave++;
   director.carrierCounter++;
 
-  const count = randInt(1, Math.min(2 + Math.floor(director.wave / 5), 6));
+  // Group size grows with tier: 1 early → up to 5 at high tiers
+  const maxGroup = Math.min(2 + Math.floor(director.tier / 2), 6);
+  const count = randInt(1, maxGroup);
+
   for (let i = 0; i < count; i++) {
     const x = rand(40, W - 40);
     const y = rand(-80, -20);
     let type;
-    if (director.carrierCounter >= 7) {
+    if (director.carrierCounter >= 6) {
       type = "carrier";
       director.carrierCounter = 0;
+    } else if (director.tier < 1) {
+      // First 40 seconds: only scouts
+      type = "scout";
+    } else if (director.tier < 3) {
+      // 40–120s: scouts and fighters, no bombers yet
+      type = Math.random() < 0.6 ? "scout" : "fighter";
     } else {
+      // 120s+: full roster, bombers get more common with tier
       const r = Math.random();
-      if (r < 0.5) type = "scout";
-      else if (r < 0.8) type = "fighter";
-      else type = "bomber";
+      const bomberChance = Math.min(0.1 + director.tier * 0.03, 0.35);
+      if (r < bomberChance) type = "bomber";
+      else if (r < bomberChance + 0.3) type = "fighter";
+      else type = "scout";
     }
     enemyPool.spawn(x, y, type);
   }
@@ -752,7 +782,7 @@ function checkCollisions() {
 function damagePlayer(amount) {
   player.vitality -= amount;
   player.vitalityRegenTimer = 0;
-  player.invincibleTimer = 0.35;
+  player.invincibleTimer = 0.5;
   addShake(6);
   spawnExplosion(player.x, player.y, 8, "fire");
   if (player.vitality <= 0) {
@@ -776,8 +806,8 @@ function destroyEnemy(e) {
     // Drop a power-up
     const types = ["spread", "rapid", "laser", "heal"];
     powerupPool.spawn(e.x, e.y, types[randInt(0, types.length)]);
-  } else if (Math.random() < 0.04) {
-    // Small chance for any enemy to drop heal
+  } else if (Math.random() < 0.07) {
+    // Chance for any enemy to drop heal
     powerupPool.spawn(e.x, e.y, "heal");
   }
   enemyPool.release(e);
@@ -825,11 +855,18 @@ function drawHUD() {
     ctx.fillText(`${player.weaponDuration.toFixed(1)}s`, 130, barY + 26);
   }
 
-  // Distance
+  // Distance + Time + Tier (right side)
   ctx.fillStyle = "#8899aa";
   ctx.font = "12px monospace";
   ctx.textAlign = "right";
   ctx.fillText(`DIST ${Math.floor(distance / 10)}m`, W - 16, 30);
+  const mins = Math.floor(director.elapsed / 60);
+  const secs = Math.floor(director.elapsed % 60);
+  ctx.fillText(`TIME ${mins}:${secs < 10 ? "0" : ""}${secs}`, W - 16, 46);
+  const tierColors = ["#44dd66","#44dd66","#88cc44","#bbbb22","#ddaa22","#dd8822","#dd6622","#dd4422","#dd2222","#ff2244","#ff2266","#ff22aa","#ff22ff"];
+  ctx.fillStyle = tierColors[Math.min(director.tier, tierColors.length - 1)];
+  ctx.font = "bold 12px monospace";
+  ctx.fillText(`TIER ${director.tier + 1}`, W - 16, 62);
 
   ctx.restore();
 }
